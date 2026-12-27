@@ -69,12 +69,17 @@ export interface Harness {
 	tui: { children: unknown[]; requestRender(): void };
 }
 
-/** Load the extension as Pi does; `tui` binds it to a terminal the way interactive mode would. */
+/**
+ * Load the extension as Pi does; `tui` binds it to a terminal the way interactive mode would,
+ * and `subagent` loads it beside the session that has the terminal.
+ */
 export async function loadExtension(
 	config: object,
-	options: { tui?: boolean; idle?: boolean; reason?: string } = {},
+	options: { tui?: boolean; idle?: boolean; reason?: string; subagent?: boolean } = {},
 ): Promise<Harness> {
 	const { Container } = await import("@earendil-works/pi-tui");
+	// A test that failed before its shutdown must not make the next one a subagent.
+	if (!options.subagent) delete (globalThis as Record<symbol, unknown>)[Symbol.for("pi-compact-tools.terminal-session")];
 	let level = "medium";
 	writeFileSync(join(process.env.PI_CODING_AGENT_DIR!, "compact-tools.json"), JSON.stringify({
 		tools: ["read", "write", "edit", "bash", "powershell", "grep", "find", "ls"],

@@ -83,6 +83,13 @@ let registeredConfiguration: string | undefined;
  */
 const TRUST_KEY = Symbol.for("pi-compact-tools.trust");
 type TrustSlot = typeof globalThis & { [TRUST_KEY]?: { cwd: string; trusted: boolean } };
+/**
+ * The session that has the terminal, while one does. A subagent is another session in
+ * this process, and loads this extension again: as this same module from Pi's cache, or
+ * evaluated afresh when it works in another directory. globalThis is what both share.
+ */
+const TERMINAL_SESSION_KEY = Symbol.for("pi-compact-tools.terminal-session");
+type TerminalSlot = typeof globalThis & { [TERMINAL_SESSION_KEY]?: object };
 
 /** A directory as the file system names it, so `/var` and `/private/var` are one place. */
 function realDirectory(path: string): string {
@@ -676,14 +683,14 @@ function applyStyle(cwd: string, trusted: boolean, failures: UIFailure[]): boole
 }
 
 /** Note the calls an assistant message makes, as Pi reads them to make their rows. */
-function noteCalls(message: unknown): void {
+function noteCalls(message: unknown, session: object): void {
 	// Only a run's own updates announce calls; the check is cheap enough for every update.
 	const content = (message as { role?: string; content?: unknown }).role === "assistant"
 		? (message as { content?: unknown }).content
 		: undefined;
 	if (!Array.isArray(content)) return;
 	for (const block of content) {
-		if (block?.type === "toolCall" && typeof block.id === "string") runtime.noteCall(block.id);
+		if (block?.type === "toolCall" && typeof block.id === "string") runtime.noteCall(block.id, session);
 	}
 }
 
@@ -695,7 +702,80 @@ function madeByTool(event: object): boolean {
 	return typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string";
 }
 
+/** Draw tool rows through Pi's renderer API; false on a host without it. */
+function registerRows(pi: ExtensionAPI): boolean {
+	const rendererAPI = pi as RendererAPI;
+	publicRendering = typeof rendererAPI.registerToolRenderer === "function";
+	if (publicRendering) {
+		rendererAPI.registerToolRenderer!((name, next) => {
+			const base = next();
+			return publicRowDefinition(name, base as ToolDefinition<any, any, any> | undefined);
+		});
+	}
+	return publicRendering;
+}
+
+/** Configure rows drawn before a session starts, from what this process last knew. */
+function configureProvisionally(pi: ExtensionAPI): void {
+	const cwd = process.cwd();
+	const lastTrust = (globalThis as TrustSlot)[TRUST_KEY];
+	configure(pi, cwd, lastTrust?.cwd === realDirectory(cwd) && lastTrust.trusted);
+}
+
+/** Follow a session's run and its calls, which tell a running row from a waiting one and time it. */
+function trackRun(pi: ExtensionAPI): void {
+	pi.on("agent_start", () => runtime.setBusy(true, pi));
+	pi.on("agent_end", () => runtime.setBusy(false, pi));
+	// The calls of the run going on, read from each update as Pi reads them to make
+	// their rows, and told to extensions before Pi makes them.
+	pi.on("message_update", (event) => noteCalls(event.message, pi));
+	// Notification-only: read the host's nested record without changing any message.
+	pi.on("message_end", (event) => {
+		if (nestedSummaries.restore(event.message)) runtime.repaint();
+	});
+	pi.on("tool_execution_start", (event) => {
+		if (madeByTool(event)) {
+			nestedSummaries.note(event, false);
+			return;
+		}
+		nestedSummaries.begin(event.toolCallId, event.toolName);
+		runtime.noteCall(event.toolCallId, pi);
+		runtime.noteExecutionStart(event.toolCallId);
+	});
+	pi.on("tool_execution_end", (event) => {
+		if (madeByTool(event)) {
+			if (nestedSummaries.note(event, true)) runtime.repaint();
+			return;
+		}
+		nestedSummaries.finish(event.toolCallId);
+		runtime.noteExecutionEnd(event.toolCallId, (event as { durationMs?: number }).durationMs);
+	});
+}
+
+/**
+ * A subagent's session has no terminal: its rows are only seen in a viewer the terminal's
+ * session opens. It draws and times them, and leaves everything that session owns alone:
+ * the configuration, silent mode, the working label, and the rows on screen.
+ */
+function joinTerminalSession(pi: ExtensionAPI): void {
+	if (registerRows(pi) && registeredConfiguration === undefined) configureProvisionally(pi);
+	trackRun(pi);
+	pi.on("session_start", (_event, ctx) => {
+		const branch = ctx.sessionManager?.getBranch?.();
+		if (Array.isArray(branch)) nestedSummaries.restoreBranch(branch);
+	});
+	// One disposed of mid-run never reports that its agent stopped.
+	pi.on("session_shutdown", () => runtime.setBusy(false, pi));
+}
+
 export default function compactTools(pi: ExtensionAPI): void {
+	// Pi shuts the terminal's session down before it replaces or reloads it, so a load
+	// while one is going belongs to a subagent.
+	const terminal = globalThis as TerminalSlot;
+	if (terminal[TERMINAL_SESSION_KEY]) {
+		joinTerminalSession(pi);
+		return;
+	}
 	// The cached factory is invoked again after session replacement and reload.
 	// Reset configuration memoization, but never change the host's tool registry.
 	registeredConfiguration = undefined;
@@ -710,16 +790,9 @@ export default function compactTools(pi: ExtensionAPI): void {
 	const groups = new ToolGroupController(runtime);
 	builtinStates = new WeakMap();
 	authorStates = new WeakMap();
-	const rendererAPI = pi as RendererAPI;
-	publicRendering = typeof rendererAPI.registerToolRenderer === "function";
-	const customRowsAvailable = publicRendering || installToolRowPatch();
-	if (publicRendering) {
-		setRowResolver(undefined);
-		rendererAPI.registerToolRenderer!((name, next) => {
-			const base = next();
-			return publicRowDefinition(name, base as ToolDefinition<any, any, any> | undefined);
-		});
-	} else invalidateRowDecisions([]);
+	const customRowsAvailable = registerRows(pi) || installToolRowPatch();
+	if (publicRendering) setRowResolver(undefined);
+	else invalidateRowDecisions([]);
 	const transcript = createTranscriptRenderer({
 		runtime, publicRendering, resolve: resolveCustomRow, definition: publicRowDefinition,
 		unwrap: (current) => current && publicBases.has(current) ? publicBases.get(current) : current,
@@ -783,11 +856,10 @@ export default function compactTools(pi: ExtensionAPI): void {
 	});
 	// Configure UI routing before Pi rebuilds transcript rows. Tool declarations
 	// and the active loadout must remain exactly as the host selected them.
-	const cwd = process.cwd();
-	const lastTrust = (globalThis as TrustSlot)[TRUST_KEY];
-	configure(pi, cwd, lastTrust?.cwd === realDirectory(cwd) && lastTrust.trusted);
+	configureProvisionally(pi);
 	pi.on("session_start", () => loadNativeTimerRenderers());
 	pi.on("session_start", (event, ctx) => {
+		if (ctx.mode === "tui") terminal[TERMINAL_SESSION_KEY] = pi;
 		const failures: UIFailure[] = [];
 		detachUI({ restoreNative: true }, failures);
 		sessionContext = ctx;
@@ -798,7 +870,7 @@ export default function compactTools(pi: ExtensionAPI): void {
 		const branch = ctx.sessionManager?.getBranch?.();
 		if (Array.isArray(branch)) nestedSummaries.restoreBranch(branch);
 		// Rows restored from the session are drawn next; while idle none of them is running.
-		if (typeof ctx.isIdle === "function") runtime.setBusy(!ctx.isIdle());
+		if (typeof ctx.isIdle === "function") runtime.setBusy(!ctx.isIdle(), pi);
 		const trusted = ctx.isProjectTrusted();
 		(globalThis as TrustSlot)[TRUST_KEY] = { cwd: realDirectory(ctx.cwd), trusted };
 		configure(pi, ctx.cwd, trusted, failures);
@@ -824,35 +896,12 @@ export default function compactTools(pi: ExtensionAPI): void {
 		if (Array.isArray(branch)) nestedSummaries.restoreBranch(branch);
 		runtime.repaint();
 	});
-	pi.on("agent_start", () => runtime.setBusy(true));
-	pi.on("agent_end", () => runtime.setBusy(false));
-	// The calls of the run going on, read from each update as Pi reads them to make
-	// their rows, and told to extensions before Pi makes them.
-	pi.on("message_update", (event) => noteCalls(event.message));
-	// Notification-only: read the host's nested record without changing any message.
-	pi.on("message_end", (event) => {
-		if (nestedSummaries.restore(event.message)) runtime.repaint();
-	});
-	pi.on("tool_execution_start", (event) => {
-		if (madeByTool(event)) {
-			nestedSummaries.note(event, false);
-			return;
-		}
-		nestedSummaries.begin(event.toolCallId, event.toolName);
-		runtime.noteCall(event.toolCallId);
-		runtime.noteExecutionStart(event.toolCallId);
-	});
-	pi.on("tool_execution_end", (event) => {
-		if (madeByTool(event)) {
-			if (nestedSummaries.note(event, true)) runtime.repaint();
-			return;
-		}
-		nestedSummaries.finish(event.toolCallId);
-		runtime.noteExecutionEnd(event.toolCallId, (event as { durationMs?: number }).durationMs);
-	});
+	trackRun(pi);
 	pi.on("session_shutdown", (event) => {
+		if (terminal[TERMINAL_SESSION_KEY] === pi) terminal[TERMINAL_SESSION_KEY] = undefined;
 		const failures: UIFailure[] = [];
 		detachUI({ clearTimings: event.reason !== "reload" }, failures);
+		runtime.setBusy(false, pi);
 		reportFailures(sessionContext, failures);
 		sessionContext = undefined;
 		if (event.reason !== "reload") nestedSummaries.clear();

@@ -39,14 +39,13 @@ export class ToolRuntime {
 	private stopIndicatorTicks: (() => void) | undefined;
 	/** Pi's frame request, once bound to its terminal; rows then repaint without being rebuilt. */
 	private requestRender: (() => void) | undefined;
-	/** Whether the agent is working; undefined until the host says, which counts as working. */
-	private busy: boolean | undefined;
 	/**
-	 * The calls Pi announced in the run going on. Only these can be running, so
-	 * nothing about earlier calls has to be remembered, and the set never holds
-	 * more than one run's calls.
+	 * The calls Pi announced in each session's run going on; undefined until the host
+	 * says whether an agent works. Only these can be running, so nothing about earlier
+	 * calls has to be remembered, and a set never holds more than one run's calls.
+	 * Subagents are sessions in this same process, so one that stops ends only its own run.
 	 */
-	private readonly currentCalls = new Set<string>();
+	private runs: Map<object, Set<string>> | undefined;
 
 	constructor(private readonly clock: () => number = () => performance.now()) {
 		const shared = globalThis as SharedState;
@@ -97,38 +96,46 @@ export class ToolRuntime {
 	}
 
 	/**
-	 * The agent started or stopped working. Once it stops nothing can still be
-	 * running, so a row that never got its result stops pulsing and waits instead.
+	 * A session's agent started or stopped working. Once it stops none of its calls can
+	 * still be running, so a row that never got its result stops pulsing and waits instead.
 	 */
-	setBusy(busy: boolean): void {
-		if (busy && this.busy !== true) {
-			this.currentCalls.clear();
+	setBusy(busy: boolean, session: object = this): void {
+		this.runs ??= new Map();
+		if (busy) {
+			if (!this.runs.has(session)) this.runs.set(session, new Set());
+			return;
 		}
-		this.busy = busy;
-		if (busy) return;
-		const animating = this.indicators.size > 0;
-		this.stopIndicators();
-		if (animating) this.requestRender?.();
+		this.runs.delete(session);
+		const animating = this.indicators.size;
+		for (const toolCallId of this.indicators.keys()) {
+			if (!this.canRun(toolCallId)) this.removeIndicator(toolCallId);
+		}
+		if (this.indicators.size < animating) this.requestRender?.();
 	}
 
 	/**
-	 * Pi announced a call of the run going on: its arguments began to stream, or it
-	 * began to run. Pi tells extensions before it makes the call's row. The set is
-	 * emptied as each run starts, so it holds one run's calls at most.
+	 * Pi announced a call of the session's run going on: its arguments began to stream,
+	 * or it began to run. Pi tells extensions before it makes the call's row. A session
+	 * that calls is working, even when the host never said it started.
 	 */
-	noteCall(toolCallId: string): void {
-		this.currentCalls.add(toolCallId);
+	noteCall(toolCallId: string, session: object = this): void {
+		if (!this.runs) return;
+		const calls = this.runs.get(session);
+		if (calls) calls.add(toolCallId);
+		else this.runs.set(session, new Set([toolCallId]));
 	}
 
 	/**
-	 * Whether a call can be running: only one Pi announced in the run going on. A
+	 * Whether a call can be running: only one Pi announced in a run going on. A
 	 * row restored from the session, one left without a result when its run ended,
 	 * and one Pi made again for an old call when it rebuilt the transcript were
 	 * never announced in this run; whatever they did is over. Until the host says
 	 * whether the agent works, every call can run, as before.
 	 */
 	canRun(toolCallId: string): boolean {
-		return this.busy === undefined || (this.busy && this.currentCalls.has(toolCallId));
+		if (!this.runs) return true;
+		for (const calls of this.runs.values()) if (calls.has(toolCallId)) return true;
+		return false;
 	}
 
 	syncIndicator(toolCallId: string, running: boolean, invalidate: () => void): number {

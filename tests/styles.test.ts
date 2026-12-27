@@ -134,13 +134,14 @@ test("a reload registers the tools a trusted project adds before Pi rebuilds the
 
 test("off binds nothing to the TUI", async () => {
 	writeConfig({ style: "off" });
-	const { start } = await startExtension();
+	const { handlers, start } = await startExtension();
 	const touched: string[] = [];
 	const ui = new Proxy({}, { get: (_target, key) => () => { touched.push(String(key)); } });
 	start({ cwd: "/project", mode: "tui", isProjectTrusted: () => false, ui });
 	// Disposing controllers that were never bound may clear what they would have set;
 	// nothing may be installed.
 	assert.deepEqual(touched.filter((key) => key !== "setWidget" && key !== "setStatus"), []);
+	handlers.get("session_shutdown")!({ reason: "quit" });
 });
 
 test("the claude style reuses an unchanged result instead of laying it out again", async () => {

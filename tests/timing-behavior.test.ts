@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { advance, animate, announce, CASES, elapse, INDICATOR_INTERVAL_MS, loadExtension, makeRow, restoreClocks, shutdown, text } from "./indicator-harness.ts";
 import { timerClock } from "./indicator-harness.ts";
+import { isSilent } from "../extensions/compact-tools-silent.ts";
 
 const plain = (lines: string[]) => lines.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, "")).join("\n");
 let sequence = 0;
@@ -41,6 +42,55 @@ test("Compact shows running time before any output and keeps one timer below par
 			assert.doesNotMatch(done, /└ Running/u);
 		}
 	} finally {
+		shutdown(harness);
+	}
+});
+
+/**
+ * A subagent is a session of its own inside Pi's process. Pi gives it this module from
+ * its extension cache, so the factory and its handlers run again while the reader's
+ * session, which owns the terminal, is still going.
+ */
+test("a subagent's session leaves the reader's running rows alone", async () => {
+	const harness = await loadExtension({ style: "compact", mode: "silent" }, { tui: true, idle: false });
+	const start = (owner: typeof harness, name: string) => {
+		const id = `subagent-${++sequence}`;
+		announce(owner, id, name);
+		const row = makeRow(name, id, {}, owner.definitions.get(name));
+		row.setArgsComplete();
+		owner.handlers.get("tool_execution_start")!({ toolCallId: id, toolName: name, args: {} });
+		row.markExecutionStarted();
+		return row;
+	};
+	try {
+		assert.equal(isSilent(), true);
+		await harness.commands.get("silent")!.handler("off", {});
+		const before = start(harness, "codemode");
+		advance(1_000);
+		animate([before], 1, 100, (lines) => assert.match(plain(lines), /└ Running · 1s$/mu));
+
+		const child = await loadExtension({ style: "compact", mode: "silent" }, { idle: true, subagent: true });
+		child.handlers.get("agent_start")!({});
+		const nested = start(child, "read");
+		advance(1_000);
+		animate([before, nested], 1, 100, (lines) => assert.deepEqual(plain(lines).match(/└ Running.*$/gmu), ["└ Running · 2s", "└ Running · 1s"]));
+		child.handlers.get("agent_end")!({});
+		child.handlers.get("agent_settled")?.({});
+		assert.doesNotMatch(plain(nested.render(100)), /Running/u, "the subagent's own run is over");
+
+		// Called after the subagent finished, in the run that was going on all along.
+		const after = start(harness, "codemode");
+		// codemode reports its nested calls before it has any.
+		after.updateResult({ content: [], details: { calls: [] }, isError: false } as never, true);
+		shutdown(child);
+		advance(3_000);
+		const renders = harness.requestRenders();
+		animate([before, after], 1, 100, (lines) => assert.deepEqual(plain(lines).match(/└ Running.*$/gmu), ["└ Running · 5s", "└ Running · 3s"]));
+		assert.ok(harness.requestRenders() > renders, "the terminal is still asked for frames");
+		await harness.commands.get("silent")!.handler("on", {});
+		assert.equal(isSilent(), true, "silent mode still answers to the reader");
+	} finally {
+		await harness.commands.get("silent")!.handler("off", {});
 		shutdown(harness);
 	}
 });
