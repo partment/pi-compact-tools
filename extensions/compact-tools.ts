@@ -65,6 +65,7 @@ import {
 	toolExpandKey,
 	type CompactToolName,
 	type RenderContext,
+	type RenderedLines,
 	type RowState,
 	type ToolArgs,
 } from "./compact-tools-types.ts";
@@ -218,9 +219,9 @@ function withRunningStatus(body: Component, theme: Theme, ctx: RenderContext, be
 	const state = ctx.state;
 	let shownSeconds: number | undefined;
 	let footer: Component;
-	let cachedBody: string[];
-	let cachedFooter: string[];
-	let cachedLines: string[];
+	let cachedBody: RenderedLines;
+	let cachedFooter: RenderedLines;
+	let cachedLines: RenderedLines;
 	return {
 		render(width) {
 			const lines = body.render(width);

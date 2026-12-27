@@ -8,7 +8,7 @@ npm run check
 pi -e .
 ```
 
-Development dependencies pin Pi 1.5.0; the peer minimum is Pi 0.85.1. CI checks Pi 0.85.1, 0.99.1, 1.0.0, 1.0.2, 1.1.0, 1.2.0, 1.3.0, 1.4.0, and 1.5.0 on Node 22.19.0 and 24.
+Development dependencies pin Pi 1.5.0; the peer minimum is Pi 0.85.1. CI checks Pi 0.85.1, 0.99.1, 1.0.0, 1.0.2, 1.1.0, 1.2.0, 1.3.0, 1.4.0, 1.5.0, 1.6.0, and 1.12.0 on Node 22.19.0 and 24.
 
 `npm run check` runs TypeScript, rendering tests, resource validation, and packaging checks. Rendering and resource tests run separately so packaging subprocesses do not disturb animation tests. Schema validation and deterministic test clocks are development-only dependencies.
 

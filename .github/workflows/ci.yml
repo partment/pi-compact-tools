@@ -26,13 +26,13 @@ jobs:
       - run: npm run check
 
   compat:
-    # The lockfile pins the newest supported Pi. This job re-runs the same
-    # checks against the oldest version peerDependencies still allows, so a
-    # backward-incompatible API use fails here instead of in a user's terminal.
+    # The lockfile pins Pi 1.5.0. This job re-runs the same checks from the
+    # oldest version peerDependencies still allows to the newest supported one,
+    # so an incompatible API use fails here instead of in a user's terminal.
     strategy:
       fail-fast: false
       matrix:
-        pi-version: ["0.85.1", "0.99.1", "1.0.0", "1.0.2", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"]
+        pi-version: ["0.85.1", "0.99.1", "1.0.0", "1.0.2", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.12.0"]
         node-version: ["22.19.0", 24]
     runs-on: ubuntu-latest
     steps:

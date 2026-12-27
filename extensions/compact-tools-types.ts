@@ -1,10 +1,17 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { Component } from "@earendil-works/pi-tui";
 
 export const SUPPORTED_TOOLS = ["read", "write", "edit", "bash", "powershell", "grep", "find", "ls"] as const;
 export const SUPPORTED_TOOL_SET = new Set<string>(SUPPORTED_TOOLS);
 
 export type CompactToolName = (typeof SUPPORTED_TOOLS)[number];
 export type ShellToolName = "bash" | "powershell";
+/**
+ * What a component's render() returns. Pi 1.6 made it read-only: a container hands out its
+ * own cached array, so lines drawn by another component are never changed in place.
+ */
+export type RenderedLines = ReturnType<Component["render"]>;
+
 export type ToolArgs = Record<string, unknown>;
 export type BuiltInDefinition = ToolDefinition<any, any, any>;
 

@@ -8,7 +8,7 @@ import { advance, animate, announce, CASES, elapse, INDICATOR_INTERVAL_MS, loadE
 import { timerClock } from "./indicator-harness.ts";
 import { isSilent } from "../extensions/compact-tools-silent.ts";
 
-const plain = (lines: string[]) => lines.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, "")).join("\n");
+const plain = (lines: readonly string[]) => lines.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, "")).join("\n");
 let sequence = 0;
 
 test("Compact shows running time before any output and keeps one timer below partial output", async () => {

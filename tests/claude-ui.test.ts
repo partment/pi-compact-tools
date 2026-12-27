@@ -8,7 +8,7 @@ import { announce, loadExtension, makeRow, restoreClocks, shutdown, text } from 
 
 // These expectations come from tests/fixtures/claude-code-2.1.312.md, captured
 // from the native UI. Keep them independent of the generated golden recorder.
-const plain = (lines: string[]) => lines.map(stripTerminalSequences).filter((line) => line.trim());
+const plain = (lines: readonly string[]) => lines.map(stripTerminalSequences).filter((line) => line.trim());
 
 test("Claude 2.1.312 Bash chrome and three-line preview match the live reference", async () => {
 	const harness = await loadExtension({ style: "claude" }, { tui: true, idle: true });
@@ -54,7 +54,7 @@ test("a finished Claude exploration is muted and dotless, with only counts bold,
 		// Bold can be disabled by chalk in non-TTY test runners. Observe the theme API
 		// instead of depending on the runner's color settings.
 		const bold = test.mock.method(Theme.prototype, "bold");
-		let rendered: string[];
+		let rendered: readonly string[];
 		try {
 			rendered = harness.chat.render(100);
 			assert.deepEqual(bold.mock.calls.map((call) => call.arguments[0]).filter((value) => value !== "x"), ["1", "1"]);
@@ -228,7 +228,7 @@ test("Claude ignores invalid Read ranges while rendering failed or incomplete ca
 });
 
 test("Claude running previews count wrapped rows and keep the exact four-row boundary", () => {
-	const preview = (lines: string[], width: number) => claudeRows(lines, "> ", "  ", 4, (hidden) => `+${hidden} lines`, undefined, true).render(width);
+	const preview = (lines: readonly string[], width: number) => claudeRows(lines, "> ", "  ", 4, (hidden) => `+${hidden} lines`, undefined, true).render(width);
 	assert.deepEqual(preview(["1", "2", "3", "4"], 100), ["> 1", "  2", "  3", "  4"]);
 	assert.deepEqual(preview(["0123456789".repeat(5)], 20), ["> 0123456789", "  0123456789", "  0123456789", "  0123456789", "  +1 lines"]);
 	for (const width of [10, 20, 44]) {

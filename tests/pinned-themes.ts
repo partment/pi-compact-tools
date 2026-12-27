@@ -18,5 +18,11 @@ setKeybindings(new KeybindingsManager());
 process.env.PI_COMPACT_TOOLS_PLATFORM = "win32";
 import { loadThemeFromPath, setRegisteredThemes } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
-setRegisteredThemes(["dark", "light"].map((name) =>
-	loadThemeFromPath(join(import.meta.dirname, "fixtures", `theme-${name}.json`), "truecolor")));
+setRegisteredThemes(["dark", "light"].map((name) => {
+	const theme = loadThemeFromPath(join(import.meta.dirname, "fixtures", `theme-${name}.json`), "truecolor");
+	// Pi 1.6 colors the plain words of highlighted code with `text`; older Pi leaves them to
+	// the terminal. Drawn as the terminal's own on every Pi, one golden holds for all.
+	const fg = theme.fg.bind(theme);
+	theme.fg = (color, value) => color === "text" ? value : fg(color, value);
+	return theme;
+}));

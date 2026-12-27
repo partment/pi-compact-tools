@@ -224,7 +224,7 @@ const recorded: Record<string, string[]> = {};
 const golden = loadGolden();
 const updating = process.env.UPDATE_GOLDEN === "1";
 
-function check(key: string, output: string[]): void {
+function check(key: string, output: readonly string[]): void {
 	const value = output.map(readable);
 	recorded[key] = value;
 	if (updating) return;

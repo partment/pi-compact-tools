@@ -28,9 +28,9 @@ const RUNNING_TICKS = 3 + 15 + 2;
 /** Pi rebuilds a row on each change it makes in lifecycle(): made, expanded, args, complete, started, output, result, toggled. */
 const LIFECYCLE_REBUILDS = 8;
 
-const readableFrames = (frames: string[][]) => frames.map((frame) => frame.map(readable));
+const readableFrames = (frames: ReadonlyArray<readonly string[]>) => frames.map((frame) => frame.map(readable));
 /** A duration the row could only know by having timed its run: Pi's `in 1.234s`, or Codex's dim `• 1.23s`. */
-const withoutDuration = (frame: string[]) => frame.map((line) => line
+const withoutDuration = (frame: readonly string[]) => frame.map((line) => line
 	.replace(/ in (?:\d+\.\d{3}s|\d+m \d+s|\d+h \d+m \d+s)/gu, "")
 	.replace(/\\e\[[0-9;]*m • (?:\d+ms|\d+\.\d{2}s|\d+m \d{2}s)\\e\[39m/gu, ""));
 /**
@@ -38,11 +38,11 @@ const withoutDuration = (frame: string[]) => frame.map((line) => line
  * shorter status line wraps differently, the call line must still match exactly and
  * the rest must read the same.
  */
-function assertFinishedLike(actual: string[], live: string[], message: string): void {
+function assertFinishedLike(actual: readonly string[], live: readonly string[], message: string): void {
 	const expected = withoutDuration(live);
 	if (actual.length === expected.length && actual.every((line, index) => line === expected[index])) return;
 	assert.deepEqual(actual.slice(0, 2), expected.slice(0, 2), `${message}: call line`);
-	const plain = (lines: string[]) => lines.slice(2).map((line) => line.replace(/\\e\[[0-9;]*m/gu, "")).join(" ").replace(/\s+/gu, " ");
+	const plain = (lines: readonly string[]) => lines.slice(2).map((line) => line.replace(/\\e\[[0-9;]*m/gu, "")).join(" ").replace(/\s+/gu, " ");
 	assert.equal(plain(actual), plain(expected), `${message}: result`);
 }
 
@@ -100,7 +100,7 @@ function customDefinition(key: string, outcome: Case & { author?: object }) {
 }
 
 /** A row's status dot: Pi's own, or Codex's bullet in that style. */
-const dotOf = (lines: string[]) => lines.join("\n").match(/\x1b\[[0-9;]*m[⦁•]/u)?.[0];
+const dotOf = (lines: readonly string[]) => lines.join("\n").match(/\x1b\[[0-9;]*m[⦁•]/u)?.[0];
 const glyphOf = (mode: string) => mode === "codex" ? "•" : undefined;
 /** The dot of a row that waits rather than runs. */
 const PENDING_DOT = dotOf([paintIndicator(theme, "pending", 0)]);
@@ -146,7 +146,7 @@ for (const [mode, config] of Object.entries(MODE_CONFIGS)) {
 		const rows = ["read", "grep", "bash"].map((name) => ({ name, ...counted(harness, name) }))
 			.map(({ name, definition, calls }) => ({ ...running(harness, name, definition), calls }));
 		const rebuilt = rows.map(({ calls }) => calls());
-		const frames: string[][] = [];
+		const frames: Array<readonly string[]> = [];
 		animate(rows.map(({ row }) => row), 4, 100, (frame) => frames.push(frame));
 		assert.equal(harness.requestRenders(), 4, "one request per frame, not one per row");
 		assert.deepEqual(rows.map(({ calls }) => calls()), rebuilt, "no row is rebuilt to animate");
@@ -163,7 +163,7 @@ for (const [mode, config] of Object.entries(MODE_CONFIGS)) {
 		const harness = await loadExtension(config, { tui: true, idle: false });
 		const { row } = running(harness, "bash", harness.definitions.get("bash"));
 		row.updateResult({ ...CASES.bash!.partial!, isError: false } as never, true);
-		const frames: string[][] = [row.render(100)];
+		const frames: Array<readonly string[]> = [row.render(100)];
 		const handled = row.handleMouse({ type: "click", button: "left", x: 3, y: 1, width: 100, height: frames[0]!.length } as never);
 		frames.push([`handled: ${handled?.handled === true}`, `expanded: ${(row as unknown as { expanded: boolean }).expanded}`]);
 		animate([row], 2, 100, (frame) => frames.push(frame));

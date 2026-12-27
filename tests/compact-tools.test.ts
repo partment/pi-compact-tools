@@ -73,7 +73,7 @@ import {
 	ThinkingCycleController,
 	type ThinkingPhase,
 } from "../extensions/compact-tools-thinking.ts";
-import { SUPPORTED_TOOLS, type RowState } from "../extensions/compact-tools-types.ts";
+import { SUPPORTED_TOOLS, type RenderedLines, type RowState } from "../extensions/compact-tools-types.ts";
 import { fakeTheme, hostResolvesColors, rgb } from "./theme-fixture.ts";
 
 // Tests must never read the developer's real ~/.pi/agent: its settings.json
@@ -149,7 +149,7 @@ test("shows what changed once, like Pi's own What's New, and only as a conversat
 			},
 		},
 	} as unknown as ExtensionContext;
-	const shownText = () => (chat.children as Array<{ render(width: number): string[] }>)
+	const shownText = () => (chat.children as Array<{ render(width: number): readonly string[] }>)
 		.flatMap((child) => child.render(60)).map((line) => line.replace(/\x1b\[[0-9;]*m/gu, "").trim()).filter(Boolean);
 	try {
 		assert.equal(showReleaseNotice({ ...ctx, mode: "print" } as ExtensionContext, "0.10.0", dir, notes), false);
@@ -204,7 +204,7 @@ test("notes grouped under New, Fix, and Deprecated show under ### headings, and 
 		},
 	} as unknown as ExtensionContext;
 	assert.equal(showReleaseNotice(ctx, "0.14.0", dir, notes), true);
-	const block = (chat.children as Array<{ render(width: number): string[] }>).flatMap((child) => child.render(60))
+	const block = (chat.children as Array<{ render(width: number): readonly string[] }>).flatMap((child) => child.render(60))
 		.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, "").trim()).filter(Boolean);
 	// Drawn by Pi's own Markdown, as its What's New draws the changelog.
 	assert.deepEqual(block.slice(1, -1), [
@@ -275,7 +275,7 @@ test("wraps a render prototype once and hides only while the predicate holds", (
 	}
 	let hidden = true;
 	const hideWhen = (predicate: (row: Row) => boolean) =>
-		(row: Row, width: number, render: (width: number) => string[]) => predicate(row) ? [] : render(width);
+		(row: Row, width: number, render: (width: number) => RenderedLines) => predicate(row) ? [] : render(width);
 	assert.equal(patchRender(Row.prototype, hideWhen((row) => hidden && row.label === "tool")), true);
 	// A second install (as after /reload) must not stack another wrapper.
 	assert.equal(patchRender(Row.prototype, () => []), true);
@@ -302,7 +302,7 @@ test("renders only an assistant turn's answer and restores the children", () => 
 		line("ANSWER"),
 	];
 	const component = { contentContainer: { children } };
-	const render = () => (component.contentContainer.children as Array<{ render(width: number): string[] }>)
+	const render = () => (component.contentContainer.children as Array<{ render(width: number): readonly string[] }>)
 		.flatMap((child) => child.render(20));
 	assert.deepEqual(renderAnswerOnly(component, 20, render).map((row: string) => row.trim()), ["", "ANSWER"]);
 	assert.equal(component.contentContainer.children, children, "the component keeps its own children");
@@ -316,7 +316,7 @@ test("renders only an assistant turn's answer and restores the children", () => 
 			children: [new Spacer(1), line("PARTIAL"), new Spacer(1), new Text("Error: 400 invalid_request_error", 1, 0)],
 		},
 	};
-	const renderFailed = () => (failed.contentContainer.children as Array<{ render(width: number): string[] }>)
+	const renderFailed = () => (failed.contentContainer.children as Array<{ render(width: number): readonly string[] }>)
 		.flatMap((child) => child.render(40));
 	assert.deepEqual(renderAnswerOnly(failed, 40, renderFailed).map((row: string) => row.trim()), ["", "PARTIAL"]);
 	const errorOnly = { contentContainer: { children: [new Spacer(1), new Text("Error: 400", 1, 0)] } };
@@ -375,7 +375,7 @@ test("restores hidden rows when silent mode is disposed and preserves the choice
 		stopReason: "error",
 		errorMessage: "400 invalid_request_error",
 	} as never);
-	const visible = (component: { render(width: number): string[] }) =>
+	const visible = (component: { render(width: number): readonly string[] }) =>
 		component.render(80).map((line) => stripTerminalSequences(line).trim()).filter(Boolean);
 	const assistant = new AssistantMessageComponent({
 		content: [{ type: "text", text: "Before call" }, { type: "toolCall", id: "call-1", name: "read", arguments: {} }],
@@ -2174,7 +2174,7 @@ test("hides Pi's own notice lines from the chat and restores its children", () =
 		new Text("Reloaded keybindings, extensions, skills, prompts, themes, and context files", 1, 0),
 	];
 	const chat = { children };
-	const render = () => (chat.children as Array<{ render(width: number): string[] }>).flatMap((child) => child.render(80));
+	const render = () => (chat.children as Array<{ render(width: number): readonly string[] }>).flatMap((child) => child.render(80));
 	assert.deepEqual(renderWithoutNotices(chat, 80, render), ["PROMPT", "ANSWER"]);
 	assert.equal(chat.children, children, "the chat keeps its own children");
 	assert.deepEqual(renderWithoutNotices({ children: [user, answer] }, 80, () => ["unchanged"]), ["unchanged"]);
@@ -2382,7 +2382,7 @@ test("titles and outcomes read like Claude Code's", () => {
 
 test("output previews in rows the way Claude Code does", () => {
 	const more = (hidden: number) => `+${hidden}`;
-	const rows = (lines: string[], width: number) => claudeRows(lines, "> ", "  ", 3, more).render(width);
+	const rows = (lines: readonly string[], width: number) => claudeRows(lines, "> ", "  ", 3, more).render(width);
 	assert.deepEqual(rows(["1", "2", "3", "4", "5"], 20), ["> 1", "  2", "  3", "  +2"]);
 	assert.deepEqual(rows(["1", "2", "3", "4"], 20), ["> 1", "  2", "  3", "  4"], "one more row shows rather than a count of one");
 	// Rows wrap ten columns short of the width, and a wrapped line counts as its rows.
@@ -2414,7 +2414,7 @@ test("folds reads, searches, and the thinking between them; commands and answers
 	});
 	assert.deepEqual(groups.map((group) => group.rows), [[read, grep], [ls], [find]]);
 	assert.deepEqual(groups[0]!.members, [read, thinking, status, grep], "what sat between the calls opens with the group");
-	const label = (child: unknown) => (child as { render(width: number): string[] }).render(80).find(Boolean);
+	const label = (child: unknown) => (child as { render(width: number): readonly string[] }).render(80).find(Boolean);
 	assert.deepEqual(result.map(label), [
 		label(thinking), "GROUP 2", "ROW bash", "GROUP 1", label(said), "GROUP 1", label(thinking), "ANSWER",
 	], "a thinking turn before a run, or after it with nothing to fold into, stays where it was");

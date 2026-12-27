@@ -14,7 +14,7 @@ import { ToolRuntime } from "../extensions/compact-tools-runtime.ts";
 import { findAnchorTop } from "../extensions/compact-tools-viewport.ts";
 
 /** Original allocation-heavy algorithm: differential tests protect candidate ordering and ties. */
-function originalAnchor(before: string[], top: number, height: number, after: string[]): number | undefined {
+function originalAnchor(before: readonly string[], top: number, height: number, after: readonly string[]): number | undefined {
 	const starts = new Map<string, number[]>();
 	after.forEach((line, index) => {
 		const list = starts.get(line);

@@ -13,9 +13,9 @@ import {
 // hint. Keep them independent of the generated golden recorder.
 const CODEX_WIDTH = 120;
 const PI_WIDTH = CODEX_WIDTH + 1;
-const asPi = (lines: string[]) => lines.map((line) => ` ${line}`.replace("ctrl+t", "ctrl+o").trimEnd());
+const asPi = (lines: readonly string[]) => lines.map((line) => ` ${line}`.replace("ctrl+t", "ctrl+o").trimEnd());
 /** What a row draws, as text: Pi's spacer above it dropped, tinted rows' padding trimmed. */
-const drawn = (lines: string[]) => {
+const drawn = (lines: readonly string[]) => {
 	const plain = lines.map((line) => stripTerminalSequences(line).trimEnd());
 	while (plain[0] === "") plain.shift();
 	return plain;
@@ -42,7 +42,7 @@ const bash = (harness: Harness, command: string, output: string, isError = false
 	finished(harness, "bash", { command }, text(output), isError, elapsed);
 
 /** At every width a pane might have, no row runs past its edge. */
-function fits(row: { render(width: number): string[] }, label: string): void {
+function fits(row: { render(width: number): readonly string[] }, label: string): void {
 	for (const width of WIDTHS) {
 		for (const line of row.render(width)) assert.ok(visibleWidth(line) <= width, `${label} at ${width}: ${JSON.stringify(stripTerminalSequences(line))}`);
 	}
@@ -366,7 +366,7 @@ test("lone reads, searches, and listings head their rows with Codex's exploratio
 test("Codex bullets are Codex's: green on success, neutral on shell exit, dim on a patch, never Pi's own dot", async () => {
 	const harness = await loadExtension({ style: "codex" }, { tui: true, idle: true });
 	try {
-		const bulletOf = (lines: string[]) => lines.find((line) => line.includes("•"))!;
+		const bulletOf = (lines: readonly string[]) => lines.find((line) => line.includes("•"))!;
 		const ok = bulletOf(bash(harness, "true", "ok").render(100));
 		const bad = bulletOf(bash(harness, "false", "Command exited with code 1", true).render(100));
 		const custom = bulletOf(finished(harness, "web_search", {}, text("unavailable"), true).render(100));

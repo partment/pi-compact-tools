@@ -15,7 +15,7 @@ import { ToolRuntime } from "../extensions/compact-tools-runtime.ts";
 import { theme as piTheme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { announce, loadExtension, makeRow, restoreClocks, shutdown, text } from "./indicator-harness.ts";
 
-const strip = (lines: string[]) => lines.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, ""));
+const strip = (lines: readonly string[]) => lines.map((line) => line.replace(/\x1b\[[0-9;]*m/gu, ""));
 
 /** Pi's theme, counting how often a color is asked for. */
 function countingTheme(): { theme: Theme; calls: () => number } {
@@ -163,7 +163,7 @@ test("every change a finished group shows is drawn", async () => {
 	shutdown(harness);
 });
 
-const dotOf = (lines: string[]) => lines.join("\n").match(/\x1b\[[0-9;]*m⦁/u)?.[0];
+const dotOf = (lines: readonly string[]) => lines.join("\n").match(/\x1b\[[0-9;]*m⦁/u)?.[0];
 const PENDING_DOT = dotOf([paintIndicator(piTheme as Theme, "pending", 0)]);
 const ERROR_DOT = dotOf([paintIndicator(piTheme as Theme, "error", 0)]);
 

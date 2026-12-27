@@ -60,7 +60,7 @@ export interface Harness {
 	handlers: Map<string, Handler>;
 	requestRenders: () => number;
 	/** Pi's chat, where grouping looks for rows in the Claude style. */
-	chat: { children: unknown[]; render(width: number): string[] };
+	chat: { children: unknown[]; render(width: number): readonly string[] };
 	/** Change the thinking level as Pi does. */
 	setThinkingLevel(level: string): void;
 	/** The slash commands the extension registered, by name. */
@@ -219,7 +219,7 @@ export const MODE_CONFIGS: Record<string, object> = {
 };
 
 /** Advance the animation clock one frame at a time, drawing the rows after each. */
-export function animate(rows: Component[], frames: number, width: number, draw: (frame: string[]) => void): void {
+export function animate(rows: Component[], frames: number, width: number, draw: (frame: readonly string[]) => void): void {
 	for (let frame = 0; frame < frames; frame++) {
 		timerClock.tick(INDICATOR_INTERVAL_MS);
 		draw(rows.flatMap((row) => row.render(width)));
@@ -240,8 +240,8 @@ export function lifecycle(
 	failed: boolean,
 	expanded: boolean,
 	width: number,
-): string[][] {
-	const frames: string[][] = [];
+): Array<readonly string[]> {
+	const frames: Array<readonly string[]> = [];
 	const snap = (row: Component) => frames.push(row.render(width));
 	announce(harness, id, name);
 	const row = makeRow(name, id, {}, definition);

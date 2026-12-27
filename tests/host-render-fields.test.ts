@@ -13,7 +13,7 @@ import type { BuiltInDefinition, RenderContext } from "../extensions/compact-too
 import { advance, announce, loadExtension, makeRow, restoreClocks, shutdown, text, CASES, timerClock, elapse } from "./indicator-harness.ts";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 
-const plain = (lines: string[]) => lines.map(stripTerminalSequences);
+const plain = (lines: readonly string[]) => lines.map(stripTerminalSequences);
 let sequence = 0;
 function context(id: string, fields: Partial<RenderContext> = {}): RenderContext {
 	return {

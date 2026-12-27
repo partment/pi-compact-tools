@@ -32,7 +32,7 @@ import { chromePainter, paintIndicator } from "./compact-tools-palette.ts";
 import type { ToolRuntime } from "./compact-tools-runtime.ts";
 import { findChat, isKind, isSilent } from "./compact-tools-silent.ts";
 import { captureViewport } from "./compact-tools-viewport.ts";
-import type { ToolArgs } from "./compact-tools-types.ts";
+import type { RenderedLines, ToolArgs } from "./compact-tools-types.ts";
 
 const WIDGET_KEY = "compact-tools-groups";
 
@@ -174,7 +174,7 @@ type HeaderCache = {
 	rows: readonly ToolRowLike[];
 	args: unknown[];
 	results: unknown[];
-	lines: string[];
+	lines: RenderedLines;
 };
 
 type GroupState = { expanded: boolean; lastHostExpanded: boolean; header?: HeaderCache };
@@ -199,10 +199,10 @@ export class ToolGroupComponent extends Container {
 		/** Every child the group folded, in order: its tool rows and the thinking between them. */
 		members: readonly unknown[],
 		private readonly state: GroupState,
-		private readonly draw: (rows: readonly ToolRowLike[], width: number, expanded: boolean) => string[],
+		private readonly draw: (rows: readonly ToolRowLike[], width: number, expanded: boolean) => RenderedLines,
 		private readonly onToggle: (expanded: boolean) => void,
 		/** Lines beneath an opened group's members, which a click closes too. */
-		footer?: (width: number) => string[],
+		footer?: (width: number) => RenderedLines,
 	) {
 		super();
 		// Ctrl+O expands every tool row in Pi; the group follows it both ways.
@@ -382,7 +382,7 @@ export class ToolGroupController {
 	 * expansion, or the theme changes, so those lines are kept. A running group's
 	 * line pulses and counts time, so it is drawn every frame.
 	 */
-	private drawCached(rows: readonly ToolRowLike[], width: number, expanded: boolean, state: GroupState): string[] {
+	private drawCached(rows: readonly ToolRowLike[], width: number, expanded: boolean, state: GroupState): RenderedLines {
 		const paint = this.paint ?? this.resolvePaint();
 		if (!paint) return [];
 		if (lastRunning(rows, this.canRun)) return this.draw(rows, width, expanded, paint);
